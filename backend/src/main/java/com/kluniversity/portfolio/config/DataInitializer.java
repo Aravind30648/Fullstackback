@@ -17,6 +17,11 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        if (userRepository.count() > 0) {
+            System.out.println("Database already initialized. Skipping sample data creation.");
+            return;
+        }
+
         // Create Admin
         User admin = User.builder()
             .name("Dr. Ravi Kumar")

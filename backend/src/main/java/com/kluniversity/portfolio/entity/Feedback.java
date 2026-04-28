@@ -19,6 +19,7 @@ public class Feedback {
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "project_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Project project;
 
     @ManyToOne(fetch = FetchType.EAGER)

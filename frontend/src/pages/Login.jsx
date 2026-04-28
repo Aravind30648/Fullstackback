@@ -6,7 +6,8 @@ import { useToast } from '../hooks/useToast';
 import { loginSchema } from '../utils/validators';
 import ToastContainer from '../components/Toast';
 import { Eye, EyeOff, AlertCircle, LogIn } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { RefreshCw } from 'lucide-react';
 import '../styles/auth.css';
 
 const Login = () => {
@@ -16,14 +17,69 @@ const Login = () => {
   const { toasts, removeToast, success, error: toastError } = useToast();
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState('');
+  const [captchaText, setCaptchaText] = useState('');
+  const canvasRef = useRef(null);
 
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
+  const generateCaptcha = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let text = '';
+    for (let i = 0; i < 6; i++) {
+      text += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setCaptchaText(text);
+    drawCaptcha(text);
+  };
+
+  const drawCaptcha = (text) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Background with slight transparency
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Add noise lines
+    for (let i = 0; i < 7; i++) {
+      ctx.strokeStyle = `rgba(${Math.random()*100 + 100}, ${Math.random()*100 + 100}, ${Math.random()*100 + 100}, 0.5)`;
+      ctx.beginPath();
+      ctx.moveTo(Math.random() * canvas.width, Math.random() * canvas.height);
+      ctx.lineTo(Math.random() * canvas.width, Math.random() * canvas.height);
+      ctx.stroke();
+    }
+
+    // Draw characters
+    for (let i = 0; i < text.length; i++) {
+      ctx.font = `bold ${Math.floor(Math.random() * 8) + 22}px "Courier New", monospace`;
+      ctx.fillStyle = `rgb(${Math.random()*50 + 200}, ${Math.random()*50 + 200}, ${Math.random()*50 + 200})`;
+      ctx.save();
+      ctx.translate(15 + i * 22, 28 + Math.random() * 5);
+      ctx.rotate((Math.random() - 0.5) * 0.5);
+      ctx.fillText(text[i], 0, 0);
+      ctx.restore();
+    }
+  };
+
+  useEffect(() => {
+    generateCaptcha();
+  }, []);
+
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(loginSchema),
     mode: 'onChange',
   });
 
   const onSubmit = async (data) => {
     setServerError('');
+    
+    // Manual validation for CAPTCHA because yupResolver ignores inline validate rules
+    if (!data.captcha || data.captcha.toLowerCase() !== captchaText.toLowerCase()) {
+      setError('captcha', { type: 'manual', message: 'Incorrect CAPTCHA code.' });
+      generateCaptcha(); // Regenerate on failure
+      return;
+    }
+
     try {
       const user = await login(data);
       success('Welcome back!', `Logged in as ${user.name}`);
@@ -34,6 +90,7 @@ const Login = () => {
     } catch (err) {
       setServerError(err.message || 'Invalid credentials');
       toastError('Login Failed', err.message);
+      generateCaptcha();
     }
   };
 
@@ -101,6 +158,42 @@ const Login = () => {
             </div>
             {errors.password && (
               <span className="form-error"><AlertCircle size={12} />{errors.password.message}</span>
+            )}
+          </div>
+
+          {/* CAPTCHA */}
+          <div className="form-group">
+            <label className="form-label">Security Check</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.25rem' }}>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <canvas 
+                  ref={canvasRef} 
+                  width="150" 
+                  height="45" 
+                  style={{ border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--bg-card)' }}
+                />
+                <button 
+                  type="button" 
+                  onClick={generateCaptcha}
+                  style={{ position: 'absolute', right: '-35px', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '5px' }}
+                  title="Reload CAPTCHA"
+                >
+                  <RefreshCw size={18} />
+                </button>
+              </div>
+              <input
+                {...register('captcha', { 
+                  required: 'Please enter the code',
+                  validate: value => value.toLowerCase() === captchaText.toLowerCase() || 'Incorrect code.'
+                })}
+                type="text"
+                className={`form-input${errors.captcha ? ' error' : ''}`}
+                placeholder="Enter code"
+                style={{ flex: 1, marginLeft: '35px' }}
+              />
+            </div>
+            {errors.captcha && (
+              <span className="form-error"><AlertCircle size={12} />{errors.captcha.message}</span>
             )}
           </div>
 
